@@ -1,0 +1,4 @@
+kind: openr1
+name: open-r1/OpenR1-Math-220k
+config: all
+split: train

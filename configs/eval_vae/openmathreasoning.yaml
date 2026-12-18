@@ -1,0 +1,4 @@
+kind: openmathreasoning
+name: nvidia/OpenMathReasoning
+config: ""
+split: cot

@@ -1,0 +1,24 @@
+# @package dataset
+# OpenR1-Math-220k + nvidia/OpenMathReasoning (cot split).
+kind: combined
+name: combined(OpenR1+OpenMathReasoning)
+val_size: 2000
+num_proc: 8
+max_question_tokens: 256
+max_answer_tokens: 256
+sub_datasets:
+  - kind: openr1
+    name: open-r1/OpenR1-Math-220k
+    config: all
+    split: train
+    max_question_tokens: 256
+    max_answer_tokens: 256
+    val_size: 0
+    num_proc: 8
+  - kind: openmathreasoning
+    name: nvidia/OpenMathReasoning
+    split: cot
+    max_question_tokens: 256
+    max_answer_tokens: 256
+    val_size: 0
+    num_proc: 8

@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the accompanying paper."
+title: "LatentFlow-LM"
+version: 0.1.0
+date-released: 2026-12-17
+license: Apache-2.0
+repository-code: "https://github.com/yukiumi13/LatentFlow-LM"
+url: "https://arxiv.org/abs/2609.33271"
+authors:
+  - family-names: Li
+    given-names: Yang
+preferred-citation:
+  type: conference-paper
+  title: "Next Thoughts Are Distributions: Generative Autoregressive Reasoning in the Latent Space"
+  authors:
+    - family-names: Li
+      given-names: Yang
+    - family-names: Wang
+      given-names: Yi
+    - family-names: Huang
+      given-names: Shiyuan
+    - family-names: Liu
+      given-names: Yang
+    - family-names: Wang
+      given-names: Hao
+    - family-names: Mao
+      given-names: Chengzhi
+  collection-title: "International Conference on Learning Representations (ICLR)"
+  year: 2027
+  url: "https://arxiv.org/abs/2609.33271"

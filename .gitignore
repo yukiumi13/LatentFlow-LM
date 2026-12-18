@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+/build/
+/dist/
+.eggs/
+.venv/
+venv/
+uv.lock
+
+# Testing / linting
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Training outputs & checkpoints
+outputs/
+wandb/
+*.pt
+*.pth
+*.safetensors
+*.bin
+
+# Editors & OS
+.vscode/
+.idea/
+.DS_Store
+*.swp

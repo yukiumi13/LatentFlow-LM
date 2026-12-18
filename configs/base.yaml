@@ -1,0 +1,9 @@
+defaults:
+  - vae_schema
+  - _self_
+
+hydra:
+  run:
+    dir: outputs/hydra/${now:%Y%m%d_%H%M%S}
+  sweep:
+    dir: outputs/hydra

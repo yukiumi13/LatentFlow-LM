@@ -1,0 +1,43 @@
+# @package _global_
+#
+# CR-VAE (5.5:1, c22r4, latent_dim=512) on Llama-3.1-8B over DART-Math-hard.
+# Matches the ~22-token-per-4-register block load used in the 8B ATF setting
+# (envelope: 22 * 70 = 1,540 text tokens -> 280 latent registers).
+#
+# Designed for 8 GPUs with DeepSpeed ZeRO-2 (effective batch = 1 * 4 * 8 = 32).
+
+defaults:
+  - /dataset: dartmath
+  - _self_
+
+model:
+  model_name: meta-llama/Llama-3.1-8B
+  chunk_size: 22
+  num_registers: 4
+  num_chunks: 70
+  latent_dim: 512
+  kl_weight: 1e-4
+  mask_mode: causal
+  position_mode: interleaved
+  use_prefix: true
+  prefix_offset: 512
+  parallel_decode: false
+  decoder_token_dropout: 0.0
+  model_dtype: bfloat16
+  decoder_attn_impl: sdpa
+  freeze_decoder: false
+
+train:
+  curriculum: false
+  num_epochs: 1
+  batch_size: 1
+  gradient_accumulation_steps: 4
+  learning_rate: 3e-5
+  min_lr: 1e-5
+  warmup_iters: 500
+
+eval:
+  eval_interval: 200
+  log_interval: 10
+  sample_interval: 0
+  checkpoint_interval: 1000

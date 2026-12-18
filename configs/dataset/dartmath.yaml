@@ -1,0 +1,11 @@
+# @package dataset
+# Preprocessed DART-Math-hard (derived from hkust-nlp/dart-math-hard).
+kind: dartmath
+name: YukinoshitaYukino/dart-math-hard-boxed
+split: train
+extract_field: cot
+max_question_tokens: 512
+max_answer_tokens: 2304
+append_eos: true
+val_size: 2000
+num_proc: 8
