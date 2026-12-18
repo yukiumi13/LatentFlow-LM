@@ -68,7 +68,6 @@ accelerate launch --config_file configs/dist/accelerate_ds_zero2.yaml -m latentf
 `llama3_8b_c22r4` trains 5.5:1 (`latent_dim=512`) on
 [`YukinoshitaYukino/dart-math-hard-boxed`](https://huggingface.co/datasets/YukinoshitaYukino/dart-math-hard-boxed).
 Add `model.parallel_decode=true` for parallel decoding, or `env.wandb_log=true` for W&B.
-See [docs/sharp_bits.md](docs/sharp_bits.md) for non-obvious pitfalls and caveats.
 
 ## Evaluate
 
@@ -81,6 +80,10 @@ python tools/measure_z_std.py <checkpoint> --dataset-yaml configs/eval_vae/openr
 (prefer decoded accuracy over teacher-forced loss when selecting checkpoints).
 `measure_z_std.py` computes `scale_factor = 1 / std` over non-padding chunks.
 Convert legacy `.pt` checkpoints to `safetensors` with `tools/convert_checkpoint.py`.
+
+## Gotchas
+
+See [docs/sharp_bits.md](docs/sharp_bits.md) for non-obvious pitfalls and caveats.
 
 ## TODO
 
