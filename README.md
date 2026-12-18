@@ -20,6 +20,7 @@ latentflow/
 configs/        # CR-VAE, dataset, and DeepSpeed ZeRO-2 configs (Hydra)
 tools/          # convert_checkpoint.py, measure_z_std.py
 examples/       # vae_quickstart.py
+docs/           # sharp_bits.md
 tests/          # offline CPU unit tests
 ```
 
@@ -67,6 +68,7 @@ accelerate launch --config_file configs/dist/accelerate_ds_zero2.yaml -m latentf
 `llama3_8b_c22r4` trains 5.5:1 (`latent_dim=512`) on
 [`YukinoshitaYukino/dart-math-hard-boxed`](https://huggingface.co/datasets/YukinoshitaYukino/dart-math-hard-boxed).
 Add `model.parallel_decode=true` for parallel decoding, or `env.wandb_log=true` for W&B.
+See [docs/sharp_bits.md](docs/sharp_bits.md) for non-obvious pitfalls and caveats.
 
 ## Evaluate
 

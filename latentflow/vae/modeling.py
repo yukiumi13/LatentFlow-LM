@@ -13,10 +13,12 @@ Supports both autoregressive reconstruction (``parallel_decode=False``) and
 single-forward position-conditioned parallel decoding (``parallel_decode=True``).
 
 Note on gradient checkpointing:
-    Gradient checkpointing is intentionally not enabled on this dual-LLM VAE.
-    Empirically, recomputing across two separately checkpointed backbones
-    linked by the ``encoder -> z -> decoder`` bottleneck stalls convergence;
-    use DeepSpeed ZeRO-2 for memory savings instead.
+    ``VAETrainer`` does not enable gradient checkpointing by default; use
+    DeepSpeed ZeRO-2 (``configs/dist/accelerate_ds_zero2.yaml``) for the tested
+    memory-saving setup. Unprefixed calls with ``position_mode="interleaved"``
+    pass an explicit 2D all-ones ``attention_mask`` so ``transformers`` does not
+    misclassify non-contiguous ``position_ids`` as packed-sequence boundaries
+    when ``use_cache=False`` (including under gradient checkpointing).
 """
 
 from __future__ import annotations
@@ -136,7 +138,7 @@ class EncoderInputs:
     """Prepared tensors for the encoder forward pass (exposed for testing)."""
 
     inputs_embeds: Tensor  # (B, P + S, H_enc)
-    attention_mask: Tensor | None  # (B, P + S) when prefixed, else None
+    attention_mask: Tensor | None  # (B, P + S) when prefixed or interleaved, else None
     position_ids: Tensor | None  # (B, P + S) or None (unprefixed unified)
     prefix_len: Tensor | None  # (B,) real prefix lengths when prefixed
     padded_prefix_len: int
@@ -148,7 +150,7 @@ class DecoderInputs:
     """Prepared tensors for the decoder forward pass (exposed for testing)."""
 
     inputs_embeds: Tensor  # (B, P + S, H_dec)
-    attention_mask: Any  # 4D additive Tensor, BlockMask, or None (unprefixed unmasked)
+    attention_mask: Any  # 4D additive Tensor, BlockMask, 2D ones (unmasked interleaved), or None
     position_ids: Tensor | None  # (B, P + S) or None (unprefixed unified)
     padded_prefix_len: int
     layout: SequenceLayout
@@ -573,9 +575,18 @@ class CausalRegisterVAE(nn.Module):
                 if layout.enc_position_ids is not None
                 else None
             )
+            # Pass an explicit 2D all-ones mask when position_ids is set so
+            # transformers' create_causal_mask does not treat non-contiguous
+            # interleaved positions (diff != 1) as packed-sequence boundaries
+            # when use_cache=False (e.g. under gradient checkpointing).
+            attn_mask = (
+                torch.ones((batch_size, layout.seq_len), dtype=torch.long, device=device)
+                if pos_ids is not None
+                else None
+            )
             return EncoderInputs(
                 inputs_embeds=inter_emb,
-                attention_mask=None,
+                attention_mask=attn_mask,
                 position_ids=pos_ids,
                 prefix_len=None,
                 padded_prefix_len=0,
@@ -632,6 +643,10 @@ class CausalRegisterVAE(nn.Module):
                 if layout.dec_position_ids is not None
                 else None
             )
+            if mask is None and pos_ids is not None:
+                # Same packed-sequence guard as build_encoder_inputs for
+                # unprefixed mask_mode="unmasked" with interleaved positions.
+                mask = torch.ones((batch_size, layout.seq_len), dtype=torch.long, device=device)
             return DecoderInputs(
                 inputs_embeds=inter_emb,
                 attention_mask=mask,
@@ -672,7 +687,7 @@ class CausalRegisterVAE(nn.Module):
         )
 
     def _forward_decoder_logits(self, dec: DecoderInputs) -> Tensor:
-        kwargs: dict[str, Any] = {"inputs_embeds": dec.inputs_embeds}
+        kwargs: dict[str, Any] = {"inputs_embeds": dec.inputs_embeds, "use_cache": False}
         if dec.attention_mask is not None:
             kwargs["attention_mask"] = dec.attention_mask
         if dec.position_ids is not None:
@@ -717,7 +732,7 @@ class CausalRegisterVAE(nn.Module):
         enc = self.build_encoder_inputs(
             text_ids, prefix_ids=prefix_ids, prefix_mask=prefix_mask, layout=layout
         )
-        enc_kwargs: dict[str, Any] = {"inputs_embeds": enc.inputs_embeds}
+        enc_kwargs: dict[str, Any] = {"inputs_embeds": enc.inputs_embeds, "use_cache": False}
         if enc.attention_mask is not None:
             enc_kwargs["attention_mask"] = enc.attention_mask
         if enc.position_ids is not None:

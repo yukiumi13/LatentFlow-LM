@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+
 import pytest
 import torch
 from transformers import AutoModelForCausalLM
@@ -276,3 +278,92 @@ def test_inspection_helpers(tiny_qwen3_path: str) -> None:
     import matplotlib.pyplot as plt
 
     plt.close(fig)
+
+
+@pytest.mark.parametrize(
+    ("use_prefix", "mask_mode"),
+    [(False, "causal"), (False, "unmasked"), (True, "causal")],
+)
+@pytest.mark.parametrize("use_reentrant", [False, True])
+def test_interleaved_positions_not_treated_as_packed_under_gc(
+    tiny_qwen3_path: str, use_prefix: bool, mask_mode: str, use_reentrant: bool
+) -> None:
+    """Regression: use_cache=False + interleaved position_ids must keep causal attention.
+
+    Without an explicit 2D attention_mask, transformers' create_causal_mask
+    treats ``diff(position_ids) != 1`` as packed-sequence boundaries whenever
+    ``past_key_values is None`` (e.g. under gradient checkpointing), isolating
+    every register token from preceding text.
+    """
+    cfg = _cfg(
+        tiny_qwen3_path,
+        use_prefix=use_prefix,
+        mask_mode=mask_mode,
+        position_mode="interleaved",
+        prefix_offset=8 if use_prefix else 0,
+    )
+    base = CausalRegisterVAE(cfg).train()
+    gc_model = copy.deepcopy(base).train()
+    gc_model.encoder_lm.gradient_checkpointing_enable(
+        gradient_checkpointing_kwargs={"use_reentrant": use_reentrant}
+    )
+    gc_model.decoder_lm.gradient_checkpointing_enable(
+        gradient_checkpointing_kwargs={"use_reentrant": use_reentrant}
+    )
+
+    text = torch.arange(10, 26).view(2, 8)
+    kw = (
+        {
+            "prefix_ids": torch.tensor([[4, 5, 6], [7, 8, 0]]),
+            "prefix_mask": torch.tensor([[1, 1, 1], [1, 1, 0]]),
+        }
+        if use_prefix
+        else {}
+    )
+
+    if not use_prefix:
+        # Compare directly against the use_cache=True (DynamicCache) causal path
+        # with attention_mask=None to confirm no packed-sequence masking occurs.
+        enc = base.build_encoder_inputs(text)
+        assert enc.attention_mask is not None
+        assert enc.attention_mask.dtype == torch.long
+        assert bool((enc.attention_mask == 1).all())
+        with torch.no_grad():
+            ref_hidden = base.encoder_lm.model(
+                inputs_embeds=enc.inputs_embeds,
+                position_ids=enc.position_ids,
+                use_cache=True,
+            ).last_hidden_state
+            ref_mu = base.fc_mu(ref_hidden[:, enc.layout.enc_reg_pos])
+            assert torch.equal(base.encode(text).mu, ref_mu)
+            if mask_mode == "unmasked":
+                dec = base.build_decoder_inputs(ref_mu, text)
+                assert dec.attention_mask is not None and dec.attention_mask.dtype == torch.long
+                ref_logits = base.decoder_lm(
+                    inputs_embeds=dec.inputs_embeds,
+                    position_ids=dec.position_ids,
+                    use_cache=True,
+                ).logits[:, dec.layout.dec_logit_pos]
+                logits, _ = base.decode_train(ref_mu, text)
+                assert torch.equal(logits, ref_logits)
+
+    torch.manual_seed(123)
+    out_base = base(text, **kw)
+    out_base.loss.backward()
+
+    torch.manual_seed(123)
+    out_gc = gc_model(text, **kw)
+    out_gc.loss.backward()
+
+    assert torch.equal(out_base.posterior.mu, out_gc.posterior.mu)
+    assert torch.equal(out_base.loss, out_gc.loss)
+
+    emb_grad = gc_model.encoder_lm.model.embed_tokens.weight.grad
+    assert emb_grad is not None and emb_grad.abs().max().item() > 0.0
+
+    for (name, p_base), (_, p_gc) in zip(
+        base.named_parameters(), gc_model.named_parameters(), strict=True
+    ):
+        assert (p_base.grad is None) == (p_gc.grad is None), name
+        if p_base.grad is not None and p_gc.grad is not None:
+            assert torch.equal(p_base.grad, p_gc.grad), f"grad mismatch on {name}"
